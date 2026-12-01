@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 type ParseResult struct {
@@ -146,7 +147,8 @@ func Parse(filename string) ParseResult {
 	if m := groupRe.FindStringSubmatch(
 		filename,
 	); m != nil &&
-		cleanGroup(m[1]) != "" {
+		cleanGroup(m[1]) != "" &&
+		closesRelease(filename[:len(filename)-len(m[0])]) {
 		r.Group = cleanGroup(m[1])
 		r.Group, filename = expandHyphenatedGroup(
 			r.Group, filename[:len(filename)-len(m[0])],
@@ -156,7 +158,8 @@ func Parse(filename string) ParseResult {
 		filename,
 	); m != nil {
 		rest := filename[:len(filename)-len(m[0])]
-		if !isNonGroupTag(m[1]) && looksLikeRelease(rest) {
+		if !isNonGroupTag(m[1]) && !otherExtensions[strings.ToLower(m[1])] &&
+			looksLikeRelease(rest) {
 			r.Group = m[1]
 			filename = rest
 		}
@@ -293,21 +296,36 @@ var mediaExtensions = map[string]bool{
 	"webm": true, "mpg": true, "mpeg": true,
 }
 
-// nonGroupTags are trailing dot-tokens that are quality/language/edition
-// descriptors, not release groups. Kept lowercase for case-insensitive lookup.
-var nonGroupTags = map[string]bool{
+// otherExtensions are audio and book containers, never a release group.
+var otherExtensions = map[string]bool{
+	"flac": true, "mp3": true, "m4a": true, "m4b": true, "ogg": true,
+	"opus": true, "wav": true, "aiff": true, "ape": true, "wv": true,
+	"epub": true, "mobi": true, "azw3": true, "pdf": true, "cbz": true,
+	"cbr": true,
+}
+
+// streamTags are tags only a release name carries. Never a release group.
+// Kept lowercase for case-insensitive lookup.
+var streamTags = map[string]bool{
 	// language / audio
 	"multi": true, "vostfr": true, "vff": true, "vfq": true, "vfi": true,
-	"vf": true, "vo": true, "french": true, "truefrench": true,
-	"subfrench": true, "ac3": true, "eac3": true, "dts": true, "ddp": true,
-	"ddp5": true, "dd5": true, "dd": true, "aac": true, "flac": true,
-	"truehd": true, "atmos": true, "mp3": true,
-	// video descriptors / editions
-	"10bit": true, "8bit": true, "hdr": true, "hdr10": true, "dv": true,
-	"sdr": true, "hlg": true, "imax": true, "remux": true, "proper": true,
-	"repack": true, "extended": true, "remastered": true, "uncut": true,
-	"complete": true, "integral": true, "integrale": true, "collection": true,
-	"series": true, "limited": true, "internal": true,
+	"truefrench": true, "subfrench": true, "ac3": true, "eac3": true,
+	"dts": true, "ddp": true, "ddp5": true, "dd5": true, "aac": true,
+	"flac": true, "truehd": true, "atmos": true, "mp3": true,
+	// video descriptors
+	"10bit": true, "8bit": true, "hdr": true, "hdr10": true, "sdr": true,
+	"hlg": true, "remux": true,
+}
+
+// descriptorTags are never a release group either, but a title can hold one.
+var descriptorTags = map[string]bool{
+	// language / audio / video
+	"vf": true, "vo": true, "french": true, "dd": true, "dv": true,
+	"imax": true,
+	// editions and packs
+	"proper": true, "repack": true, "extended": true, "remastered": true,
+	"uncut": true, "complete": true, "integral": true, "integrale": true,
+	"collection": true, "series": true, "limited": true, "internal": true,
 	// tails of hyphenated source tags ("Blu-Ray", "WEB-DL"), which groupRe
 	// captures when the name is space-separated.
 	"ray": true, "dl": true,
@@ -319,7 +337,7 @@ func isNonGroupTag(tok string) bool {
 	if _, err := strconv.Atoi(tok); err == nil {
 		return true
 	}
-	if nonGroupTags[strings.ToLower(tok)] {
+	if low := strings.ToLower(tok); streamTags[low] || descriptorTags[low] {
 		return true
 	}
 	return resolutionRe.MatchString(tok) ||
@@ -371,6 +389,30 @@ func expandHyphenatedGroup(group, rest string) (string, string) {
 		return group, rest
 	}
 	return rest[cut+1:] + "-" + group, rest[:cut]
+}
+
+// closesRelease reports whether a dash-captured group cut from the end of s
+// is a release group: its dash follows a release tag or a closing bracket.
+// With neither, the dash is inside a title ("Spider-Man").
+func closesRelease(s string) bool {
+	return strings.HasSuffix(s, "]") || strings.HasSuffix(s, ")") ||
+		hasReleaseTag(s)
+}
+
+// hasReleaseTag reports whether s carries a resolution, source, codec or
+// stream tag. A season token or a year is not one: the naming template writes
+// both ahead of the episode title.
+func hasReleaseTag(s string) bool {
+	if resolutionRe.MatchString(s) || sourceRe.MatchString(s) ||
+		codecRe.MatchString(s) {
+		return true
+	}
+	return slices.ContainsFunc(
+		strings.FieldsFunc(s, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+		}),
+		func(tok string) bool { return streamTags[strings.ToLower(tok)] },
+	)
 }
 
 // looksLikeRelease reports whether s carries at least one release token,

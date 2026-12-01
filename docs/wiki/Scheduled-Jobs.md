@@ -113,6 +113,10 @@ A job flagged `once: true` is a one-time repair that an upgrade brings with it, 
 
 No two of them share a name. A prefix such as the day the job was written (`20261201-...`) tells them apart.
 
+| Job | What it does |
+| --- | --- |
+| `20261201-release-group-repair` | Goes over every movie and episode file. A release group that was read off a hyphenated title (`Rendez-vous avec Marie` stored `vous avec Marie`) is dropped, and a file with no group takes the group of the release it came from, read from its completed download. A group backed by the file's own source or codec tag, or by a release grabbed for the same title, is left alone. |
+
 ---
 
 ## Job state

@@ -26,6 +26,7 @@ import (
 	"github.com/datahearth/streamline/internal/importer"
 	"github.com/datahearth/streamline/internal/indexer"
 	"github.com/datahearth/streamline/internal/jobs"
+	"github.com/datahearth/streamline/internal/jobs/once_20261201_release_group_repair"
 	jobsstate "github.com/datahearth/streamline/internal/jobs/state"
 	"github.com/datahearth/streamline/internal/library"
 	"github.com/datahearth/streamline/internal/library/bulkimport"
@@ -551,6 +552,14 @@ func NewFromConfig(ctx context.Context) (*App, error) {
 	)
 	if err := purgeUploads(ctx); err != nil {
 		slog.WarnContext(ctx, "boot upload sweep failed", "error", err)
+	}
+	if err := jobsstate.RegisterOnce(
+		ctx, sched, dbClient,
+		once_20261201_release_group_repair.Name,
+		once_20261201_release_group_repair.New(dbClient),
+	); err != nil {
+		dbClient.Close()
+		return nil, fmt.Errorf("register once jobs: %w", err)
 	}
 
 	if err := jobsstate.Seed(ctx, dbClient, sched.List()); err != nil {

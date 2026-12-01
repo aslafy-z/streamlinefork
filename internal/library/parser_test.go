@@ -157,6 +157,85 @@ var _ = Describe("Filename Parser", Label("unit", "library"), func() {
 		),
 	)
 
+	DescribeTable("a hyphenated title carries no group",
+		func(input, wantTitle string) {
+			r := Parse(input)
+			Expect(r.Group).To(BeEmpty())
+			Expect(r.Title).To(Equal(wantTitle))
+		},
+		Entry("verb-pronoun inversion in an episode title",
+			"Example Show (2020) - S02E04 - Savez-vous danser [2160p].mkv",
+			"Example Show"),
+		Entry("compound noun closing an episode title",
+			"Example Show (2020) - S01E03 - Le camping-car [1080p].mkv",
+			"Example Show"),
+		Entry("compound noun with words after it",
+			"Example Show (2020) - S01E07 - Rendez-vous avec Marie [1080p].mkv",
+			"Example Show"),
+		Entry("two dashes in one compound",
+			"Example Show (2020) - S01E08 - Soixante-et-un pour cent [1080p].mkv",
+			"Example Show"),
+		Entry("a single letter after the dash",
+			"Example Show (2020) - S04E12 - La Zone 12-B [1080p].mkv",
+			"Example Show"),
+		Entry("a show title holding dashes of its own",
+			"Example -Night Tales- (2021) - S01E08 - La sous-couche [1080p].mkv",
+			"Example -Night Tales"),
+		Entry("episode title with no quality in the name",
+			"Example Show (2020) - S01E09 - The Well-Tempered Piano.mkv",
+			"Example Show"),
+		Entry("hyphenated movie title in the naming template",
+			"Half-Time (2001) [1080p].mkv", "Half-Time"),
+		Entry("hyphenated word in the middle of a movie title",
+			"Le Retour de Jean-Loup (2010) [1080p].mkv",
+			"Le Retour de Jean-Loup"),
+		Entry("hyphenated movie title with a subtitle",
+			"Half-Time - Beyond the Half-Line (2023) [1080p].mkv",
+			"Half-Time - Beyond the Half-Line"),
+		Entry("bare hyphenated title", "The Half-Time Story.mkv",
+			"The Half-Time Story"),
+	)
+
+	DescribeTable("an audio or book extension is not a group",
+		func(input string) {
+			Expect(Parse(input).Group).To(BeEmpty())
+		},
+		Entry("ebook named by the template", "Example Book (1965).epub"),
+		Entry("ebook with a hyphenated title", "L'Exemple-Roi (1981).epub"),
+		Entry("comic archive", "Example Comic (2010).cbz"),
+		Entry("numbered track with a parenthesis",
+			"13 - Example Song (2006 version).m4a"),
+		Entry("audiobook", "Example Book (1965).m4b"),
+		Entry("upper-case extension", "Example Book (1965).EPUB"),
+	)
+
+	It("still reads a dot group ahead of a video extension", func() {
+		Expect(Parse("Example.Show.S01.MULTI.1080p.BluRay.x265.GRP.mkv").Group).
+			To(Equal("GRP"))
+	})
+
+	DescribeTable("a group after a hyphenated title is still read",
+		func(input, wantGroup string) {
+			Expect(Parse(input).Group).To(Equal(wantGroup))
+		},
+		Entry("dotted movie release",
+			"Half-Time.2001.1080p.BluRay.x264-GRP.mkv", "GRP"),
+		Entry("season pack with no title dash",
+			"Example.Show.S02.MULTi.HDR.DV.2160p.WEB.H265-GRP", "GRP"),
+		Entry("episode file out of that pack",
+			"Example.Show.S02E04.MULTi.HDR.DV.2160p.WEB.H265-GRP.mkv", "GRP"),
+		Entry("space-separated release",
+			"Half-Time 2001 MULTi 1080p WEB x264-GRP", "GRP"),
+		Entry("language tag as the only release tag",
+			"Half-Time.2001.TRUEFRENCH-GRP", "GRP"),
+		Entry("audio release closed by a bracket",
+			"Example.Band.Half-Time.2020.FLAC.[16bit.44.1kHz]-GRP", "GRP"),
+		Entry("bracket as the only thing before the group",
+			"Example.Band.Half-Time.2020.WAV.[16bit.44.1kHz]-GRP", "GRP"),
+		Entry("spaced name closed by a bracket",
+			"Example Band - Half-Time (2025) [24B-44.1kHz]-GRP", "GRP"),
+	)
+
 	It("widens a dash-chained group in one pass", func(_ SpecContext) {
 		chain := strings.Repeat("ab-", 100_000)
 		group, rest := expandHyphenatedGroup(

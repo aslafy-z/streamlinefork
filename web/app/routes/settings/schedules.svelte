@@ -54,6 +54,8 @@
 		"music-tag-sync": i18n.schedule_music_tag_sync(),
 		"database-backup": i18n.schedule_database_backup(),
 		"cardigann-update": i18n.schedule_cardigann_update(),
+		"20261201-release-group-repair":
+			i18n.schedule_once_20261201_release_group_repair(),
 	};
 
 	const qc = useQueryClient();
